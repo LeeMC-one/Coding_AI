@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CardioAI - 心血管疾病风险预测</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --primary-color: #2E86AB;
+            --secondary-color: #A23B72;
+            --success-color: #28a745;
+            --warning-color: #ffc107;
+            --danger-color: #dc3545;
+            --light-bg: #f8f9fa;
+            --card-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        body {
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            min-height: 100vh;
+            padding-bottom: 50px;
+        }
+
+        .header {
+            background: linear-gradient(to right, var(--primary-color), var(--secondary-color));
+            color: white;
+            padding: 2rem 0;
+            margin-bottom: 2rem;
+            border-radius: 0 0 20px 20px;
+            box-shadow: var(--card-shadow);
+        }
+
+        .card {
+            border: none;
+            border-radius: 15px;
+            box-shadow: var(--card-shadow);
+            margin-bottom: 1.5rem;
+            transition: transform 0.3s ease;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+        }
+
+        .form-control, .form-select {
+            border-radius: 10px;
+            padding: 0.75rem 1rem;
+            border: 2px solid #e9ecef;
+            transition: all 0.3s;
+        }
+
+        .form-control:focus, .form-select:focus {
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 0.25rem rgba(46, 134, 171, 0.25);
+        }
+
+        .btn-predict {
+            background: linear-gradient(to right, var(--primary-color), var(--secondary-color));
+            color: white;
+            border: none;
+            padding: 1rem 2rem;
+            border-radius: 10px;
+            font-size: 1.1rem;
+            font-weight: 600;
+            transition: all 0.3s;
+            width: 100%;
+        }
+
+        .btn-predict:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.15);
+        }
+
+        .result-card {
+            border-left: 5px solid var(--primary-color);
+        }
+
+        .risk-high {
+            border-left-color: var(--danger-color) !important;
+            background-color: rgba(220, 53, 69, 0.05);
+        }
+
+        .risk-medium {
+            border-left-color: var(--warning-color) !important;
+            background-color: rgba(255, 193, 7, 0.05);
+        }
+
+        .risk-low {
+            border-left-color: var(--success-color) !important;
+            background-color: rgba(40, 167, 69, 0.05);
+        }
+
+        .probability-bar {
+            height: 20px;
+            border-radius: 10px;
+            background-color: #e9ecef;
+            overflow: hidden;
+            margin: 10px 0;
+        }
+
+        .probability-fill {
+            height: 100%;
+            border-radius: 10px;
+            transition: width 1s ease;
+        }
+
+        .feature-icon {
+            width: 40px;
+            height: 40px;
+            background: var(--primary-color);
+            color: white;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 15px;
+        }
+
+        .loading {
+            display: none;
+        }
+
+        .loading.active {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(255, 255, 255, 0.8);
+            z-index: 1000;
+        }
+
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 5px solid #f3f3f3;
+            border-top: 5px solid var(--primary-color);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .alert {
+            border-radius: 10px;
+            border: none;
+        }
+
+        .example-btn {
+            background-color: #6c757d;
+            color: white;
+            border: none;
+            padding: 0.5rem 1rem;
+            border-radius: 5px;
+            margin: 5px;
+            font-size: 0.9rem;
+        }
+
+        .example-btn:hover {
+            background-color: #5a6268;
+        }
+    </style>
+</head>
+<body>
+    <!-- 加载动画 -->
+    <div class="loading" id="loading">
+        <div class="spinner"></div>
+    </div>
+
+    <!-- 头部 -->
+    <div class="header">
+        <div class="container">
+            <div class="row align-items-center">
+                <div class="col-md-2 text-center">
+                    <i class="fas fa-heartbeat fa-3x"></i>
+                </div>
+                <div class="col-md-10">
+                    <h1 class="display-5 fw-bold"><i class="fas fa-brain"></i> CardioAI - 心血管疾病智能预测系统</h1>
+                    <p class="lead mb-0">基于机器学习的个性化心血管疾病风险评估工具</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="container">
+        <div class="row">
+            <!-- 左侧：输入表单 -->
+            <div class="col-lg-6">
+                <div class="card">
+                    <div class="card-header bg-primary text-white">
+                        <h4 class="mb-0"><i class="fas fa-edit"></i> 请输入您的健康信息</h4>
+                    </div>
+                    <div class="card-body">
+                        <form id="predictionForm">
+                            <div class="row">
+                                <!-- 年龄 -->
+                                <div class="col-md-6 mb-3">
+                                    <label for="age" class="form-label">
+                                        <i class="fas fa-birthday-cake text-primary"></i> 年龄（天数）
+                                    </label>
+                                    <input type="number" class="form-control" id="age" name="age"
+                                           placeholder="例如：20228" min="0" required>
+                                    <div class="form-text">实际年龄转换为天数（1年≈365.25天）</div>
+                                </div>
+
+                                <!-- 性别 -->
+                                <div class="col-md-6 mb-3">
+                                    <label for="gender" class="form-label">
+                                        <i class="fas fa-venus-mars text-primary"></i> 性别
+                                    </label>
+                                    <select class="form-select" id="gender" name="gender" required>
+                                        <option value="">请选择性别</option>
+                                        <option value="1">女性</option>
+                                        <option value="2">男性</option>
+                                    </select>
+                                </div>
+
+                                <!-- 身高 -->
+                                <div class="col-md-6 mb-3">
+                                    <label for="height" class="form-label">
+                                        <i class="fas fa-ruler-vertical text-primary"></i> 身高（cm）
+                                    </label>
+                                    <input type="number" class="form-control" id="height" name="height"
+                                           placeholder="例如：156" min="0" required>
+                                </div>
+
+                                <!-- 体重 -->
+                                <div class="col-md-6 mb-3">
+                                    <label for="weight" class="form-label">
+                                        <i class="fas fa-weight text-primary"></i> 体重（kg）
+                                    </label>
+                                    <input type="number" class="form-control" id="weight" name="weight"
+                                           placeholder="例如：85" min="0" step="0.1" required>
+                                </div>
+
+                                <!-- 收缩压 -->
+                                <div class="col-md-6 mb-3">
+                                    <label for="ap_hi" class="form-label">
+                                        <i class="fas fa-tachometer-alt text-danger"></i> 收缩压（mmHg）
+                                    </label>
+                                    <input type="number" class="form-control" id="ap_hi" name="ap_hi"
+                                           placeholder="例如：140" min="0" required>
+                                </div>
+
+                                <!-- 舒张压 -->
+                                <div class="col-md-6 mb-3">
+                                    <label for="ap_lo" class="form-label">
+                                        <i class="fas fa-tachometer-alt text-primary"></i> 舒张压（mmHg）
+                                    </label>
+                                    <input type="number" class="form-control" id="ap_lo" name="ap_lo"
+                                           placeholder="例如：90" min="0" required>
+                                </div>
+
+                                <!-- 胆固醇 -->
+                                <div class="col-md-6 mb-3">
+                                    <label for="cholesterol" class="form-label">
+                                        <i class="fas fa-vial text-primary"></i> 胆固醇水平
+                                    </label>
+                                    <select class="form-select" id="cholesterol" name="cholesterol" required>
+                                        <option value="">请选择胆固醇水平</option>
+                                        <option value="1">正常</option>
+                                        <option value="2">高于正常</option>
+                                        <option value="3">显著高于正常</option>
+                                    </select>
+                                </div>
+
+                                <!-- 血糖 -->
+                                <div class="col-md-6 mb-3">
+                                    <label for="gluc" class="form-label">
+                                        <i class="fas fa-syringe text-primary"></i> 血糖水平
+                                    </label>
+                                    <select class="form-select" id="gluc" name="gluc" required>
+                                        <option value="">请选择血糖水平</option>
+                                        <option value="1">正常</option>
+                                        <option value="2">高于正常</option>
+                                        <option value="3">显著高于正常</option>
+                                    </select>
+                                </div>
+
+                                <!-- 吸烟 -->
+                                <div class="col-md-4 mb-3">
+                                    <label class="form-label">
+                                        <i class="fas fa-smoking text-primary"></i> 吸烟习惯
+                                    </label>
+                                    <div class="btn-group w-100" role="group">
+                                        <input type="radio" class="btn-check" name="smoke" id="smoke_no" value="0" checked>
+                                        <label class="btn btn-outline-primary" for="smoke_no">不吸烟</label>
+
+                                        <input type="radio" class="btn-check" name="smoke" id="smoke_yes" value="1">
+                                        <label class="btn btn-outline-primary" for="smoke_yes">吸烟</label>
+                                    </div>
+                                </div>
+
+                                <!-- 饮酒 -->
+                                <div class="col-md-4 mb-3">
+                                    <label class="form-label">
+                                        <i class="fas fa-wine-glass-alt text-primary"></i> 饮酒习惯
+                                    </label>
+                                    <div class="btn-group w-100" role="group">
+                                        <input type="radio" class="btn-check" name="alco" id="alco_no" value="0" checked>
+                                        <label class="btn btn-outline-primary" for="alco_no">不饮酒</label>
+
+                                        <input type="radio" class="btn-check" name="alco" id="alco_yes" value="1">
+                                        <label class="btn btn-outline-primary" for="alco_yes">饮酒</label>
+                                    </div>
+                                </div>
+
+                                <!-- 运动 -->
+                                <div class="col-md-4 mb-3">
+                                    <label class="form-label">
+                                        <i class="fas fa-running text-primary"></i> 运动习惯
+                                    </label>
+                                    <div class="btn-group w-100" role="group">
+                                        <input type="radio" class="btn-check" name="active" id="active_no" value="0">
+                                        <label class="btn btn-outline-primary" for="active_no">不运动</label>
+
+                                        <input type="radio" class="btn-check" name="active" id="active_yes" value="1" checked>
+                                        <label class="btn btn-outline-primary" for="active_yes">运动</label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 示例数据按钮 -->
+                            <div class="mb-4">
+                                <p class="mb-2"><i class="fas fa-lightbulb text-warning"></i> <strong>快速测试：</strong></p>
+                                <button type="button" class="example-btn" onclick="loadExample('healthy')">
+                                    健康示例
+                                </button>
+                                <button type="button" class="example-btn" onclick="loadExample('risk')">
+                                    风险示例
+                                </button>
+                                <button type="button" class="example-btn" onclick="loadExample('highrisk')">
+                                    高风险示例
+                                </button>
+                                <button type="button" class="example-btn" onclick="clearForm()">
+                                    清空表单
+                                </button>
+                            </div>
+
+                            <!-- 提交按钮 -->
+                            <button type="submit" class="btn btn-predict">
+                                <i class="fas fa-calculator"></i> 预测心血管疾病风险
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- 系统信息卡片 -->
+                <div class="card">
+                    <div class="card-header bg-info text-white">
+                        <h5 class="mb-0"><i class="fas fa-info-circle"></i> 系统信息</h5>
+                    </div>
+                    <div class="card-body">
+                        <p><strong>模型类型：</strong> XGBoost 集成学习模型</p>
+                        <p><strong>训练数据：</strong> 70,000条心血管疾病记录</p>
+                        <p><strong>预测精度：</strong> >85% 准确率</p>
+                        <p><strong>注意：</strong> 本系统为辅助工具，不能替代专业医疗诊断</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右侧：结果展示 -->
+            <div class="col-lg-6">
+                <!-- 预测结果卡片 -->
+                <div class="card result-card" id="resultCard" style="display: none;">
+                    <div class="card-header">
+                        <h4 class="mb-0"><i class="fas fa-chart-line"></i> 预测结果</h4>
+                    </div>
+                    <div class="card-body">
+                        <!-- 风险水平 -->
+                        <div class="text-center mb-4">
+                            <h3 id="riskLevel" class="fw-bold"></h3>
+                            <h1 id="predictionText" class="display-4 fw-bold"></h1>
+                            <p id="recommendation" class="lead"></p>
+                        </div>
+
+                        <!-- 概率条 -->
+                        <div class="mb-4">
+                            <div class="d-flex justify-content-between mb-2">
+                                <span>疾病风险概率</span>
+                                <span id="probabilityValue" class="fw-bold"></span>
+                            </div>
+                            <div class="probability-bar">
+                                <div class="probability-fill" id="probabilityFill"></div>
+                            </div>
+                            <div class="d-flex justify-content-between mt-1">
+                                <small>0%</small>
+                                <small>50%</small>
+                                <small>100%</small>
+                            </div>
+                        </div>
+
+                        <!-- 详细结果 -->
+                        <div class="row mb-4">
+                            <div class="col-md-6">
+                                <div class="card bg-light mb-3">
+                                    <div class="card-body text-center">
+                                        <h6 class="card-subtitle mb-2 text-muted">预测结果</h6>
+                                        <h2 id="predictionBinary" class="fw-bold"></h2>
+                                        <p id="predictionMeaning" class="small"></p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="card bg-light mb-3">
+                                    <div class="card-body text-center">
+                                        <h6 class="card-subtitle mb-2 text-muted">风险等级</h6>
+                                        <h2 id="riskCategory" class="fw-bold"></h2>
+                                        <p id="riskDescription" class="small"></p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 计算的特征 -->
+                        <h5><i class="fas fa-calculator"></i> 计算特征</h5>
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <div class="d-flex align-items-center">
+                                    <div class="feature-icon">
+                                        <i class="fas fa-user"></i>
+                                    </div>
+                                    <div>
+                                        <small class="text-muted">年龄</small>
+                                        <p class="mb-0 fw-bold" id="calculatedAge"></p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <div class="d-flex align-items-center">
+                                    <div class="feature-icon">
+                                        <i class="fas fa-weight"></i>
+                                    </div>
+                                    <div>
+                                        <small class="text-muted">BMI指数</small>
+                                        <p class="mb-0 fw-bold" id="calculatedBMI"></p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <div class="d-flex align-items-center">
+                                    <div class="feature-icon">
+                                        <i class="fas fa-venus-mars"></i>
+                                    </div>
+                                    <div>
+                                        <small class="text-muted">性别</small>
+                                        <p class="mb-0 fw-bold" id="calculatedGender"></p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <div class="d-flex align-items-center">
+                                    <div class="feature-icon">
+                                        <i class="fas fa-chart-bar"></i>
+                                    </div>
+                                    <div>
+                                        <small class="text-muted">BMI分类</small>
+                                        <p class="mb-0 fw-bold" id="calculatedBMICategory"></p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 初始提示 -->
+                <div class="card" id="initialPrompt">
+                    <div class="card-body text-center py-5">
+                        <i class="fas fa-stethoscope fa-4x text-muted mb-4"></i>
+                        <h4 class="text-muted">等待预测结果</h4>
+                        <p class="text-muted">请在左侧填写健康信息，然后点击"预测心血管疾病风险"按钮</p>
+                        <p class="small text-muted">系统将基于您的输入数据，使用机器学习模型进行风险评估</p>
+                    </div>
+                </div>
+
+                <!-- 错误提示 -->
+                <div class="alert alert-danger" id="errorAlert" style="display: none;">
+                    <h5><i class="fas fa-exclamation-triangle"></i> 错误</h5>
+                    <p id="errorMessage"></p>
+                </div>
+
+                <!-- 使用说明 -->
+                <div class="card">
+                    <div class="card-header bg-success text-white">
+                        <h5 class="mb-0"><i class="fas fa-question-circle"></i> 使用说明</h5>
+                    </div>
+                    <div class="card-body">
+                        <ol>
+                            <li>填写左侧所有健康信息字段</li>
+                            <li>点击"预测心血管疾病风险"按钮</li>
+                            <li>查看右侧的预测结果和风险评估</li>
+                            <li>结果仅供参考，如有疑问请咨询专业医生</li>
+                        </ol>
+                        <div class="alert alert-warning">
+                            <i class="fas fa-exclamation-triangle"></i>
+                            <strong>免责声明：</strong> 本系统为人工智能辅助工具，不能替代专业医疗诊断。如有健康问题，请及时就医。
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 底部 -->
+    <footer class="mt-5 py-3 text-center text-muted">
+        <div class="container">
+            <p class="mb-0">
+                <i class="fas fa-heart text-danger"></i> CardioAI - 心血管疾病智能辅助系统 |
+                版本 1.0 | © 2025
+            </p>
+            <p class="small">基于XGBoost机器学习模型 | 数据来源：心血管疾病数据集</p>
+        </div>
+    </footer>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+    <!-- 自定义JavaScript -->
+    <script>
+        // 示例数据
+        const examples = {
+            healthy: {
+                age: 18263,  // 50岁
+                gender: 1,
+                height: 165,
+                weight: 60,
+                ap_hi: 120,
+                ap_lo: 80,
+                cholesterol: 1,
+                gluc: 1,
+                smoke: 0,
+                alco: 0,
+                active: 1
+            },
+            risk: {
+                age: 21915,  // 60岁
+                gender: 2,
+                height: 170,
+                weight: 85,
+                ap_hi: 145,
+                ap_lo: 95,
+                cholesterol: 2,
+                gluc: 1,
+                smoke: 1,
+                alco: 1,
+                active: 0
+            },
+            highrisk: {
+                age: 23713,  // 65岁
+                gender: 2,
+                height: 168,
+                weight: 95,
+                ap_hi: 160,
+                ap_lo: 100,
+                cholesterol: 3,
+                gluc: 2,
+                smoke: 1,
+                alco: 1,
+                active: 0
+            }
+        };
+
+        // 加载示例数据
+        function loadExample(exampleKey) {
+            const example = examples[exampleKey];
+            if (!example) return;
+
+            // 填充表单
+            document.getElementById('age').value = example.age;
+            document.getElementById('gender').value = example.gender;
+            document.getElementById('height').value = example.height;
+            document.getElementById('weight').value = example.weight;
+            document.getElementById('ap_hi').value = example.ap_hi;
+            document.getElementById('ap_lo').value = example.ap_lo;
+            document.getElementById('cholesterol').value = example.cholesterol;
+            document.getElementById('gluc').value = example.gluc;
+
+            // 设置单选按钮
+            document.querySelector(`input[name="smoke"][value="${example.smoke}"]`).checked = true;
+            document.querySelector(`input[name="alco"][value="${example.alco}"]`).checked = true;
+            document.querySelector(`input[name="active"][value="${example.active}"]`).checked = true;
+
+            // 显示提示
+            showAlert('info', '示例数据已加载，请点击"预测心血管疾病风险"按钮查看结果');
+        }
+
+        // 清空表单
+        function clearForm() {
+            document.getElementById('predictionForm').reset();
+            document.getElementById('initialPrompt').style.display = 'block';
+            document.getElementById('resultCard').style.display = 'none';
+            document.getElementById('errorAlert').style.display = 'none';
+        }
+
+        // 显示提示
+        function showAlert(type, message) {
+            const alertDiv = document.createElement('div');
+            alertDiv.className = `alert alert-${type} alert-dismissible fade show`;
+            alertDiv.innerHTML = `
+                ${message}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            `;
+
+            const container = document.querySelector('.container');
+            container.insertBefore(alertDiv, container.firstChild);
+
+            // 5秒后自动消失
+            setTimeout(() => {
+                if (alertDiv.parentNode) {
+                    alertDiv.remove();
+                }
+            }, 5000);
+        }
+
+        // 格式化年龄显示
+        function formatAge(days) {
+            const years = Math.round(days / 365.25);
+            return `${years}岁 (${days}天)`;
+        }
+
+        // 处理表单提交
+        document.getElementById('predictionForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+
+            // 显示加载动画
+            document.getElementById('loading').classList.add('active');
+
+            // 隐藏初始提示和错误提示
+            document.getElementById('initialPrompt').style.display = 'none';
+            document.getElementById('errorAlert').style.display = 'none';
+
+            // 收集表单数据
+            const formData = {
+                age: parseInt(document.getElementById('age').value),
+                gender: parseInt(document.getElementById('gender').value),
+                height: parseInt(document.getElementById('height').value),
+                weight: parseFloat(document.getElementById('weight').value),
+                ap_hi: parseInt(document.getElementById('ap_hi').value),
+                ap_lo: parseInt(document.getElementById('ap_lo').value),
+                cholesterol: parseInt(document.getElementById('cholesterol').value),
+                gluc: parseInt(document.getElementById('gluc').value),
+                smoke: parseInt(document.querySelector('input[name="smoke"]:checked').value),
+                alco: parseInt(document.querySelector('input[name="alco"]:checked').value),
+                active: parseInt(document.querySelector('input[name="active"]:checked').value)
+            };
+
+            try {
+                // 发送预测请求
+                const response = await fetch('/predict_cardio', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(formData)
+                });
+
+                const result = await response.json();
+
+                // 隐藏加载动画
+                document.getElementById('loading').classList.remove('active');
+
+                if (result.success) {
+                    // 显示结果卡片
+                    displayResult(result);
+                } else {
+                    // 显示错误
+                    displayError(result.error || '预测失败，请重试');
+                }
+            } catch (error) {
+                // 隐藏加载动画
+                document.getElementById('loading').classList.remove('active');
+
+                // 显示网络错误
+                displayError('网络请求失败，请检查服务器是否运行');
+                console.error('预测请求失败:', error);
+            }
+        });
+
+        // 显示预测结果
+        function displayResult(result) {
+            const resultCard = document.getElementById('resultCard');
+            const probability = result.probability * 100;
+
+            // 设置风险等级样式
+            let riskClass = '';
+            if (result.risk_level === '高风险') {
+                riskClass = 'risk-high';
+            } else if (result.risk_level === '中风险') {
+                riskClass = 'risk-medium';
+            } else {
+                riskClass = 'risk-low';
+            }
+
+            // 移除之前的风险类
+            resultCard.classList.remove('risk-high', 'risk-medium', 'risk-low');
+            // 添加新的风险类
+            resultCard.classList.add(riskClass);
+
+            // 更新结果文本
+            document.getElementById('riskLevel').textContent = result.risk_level;
+            document.getElementById('riskLevel').className = `fw-bold ${
+                result.risk_level === '高风险' ? 'text-danger' :
+                result.risk_level === '中风险' ? 'text-warning' : 'text-success'
+            }`;
+
+            document.getElementById('predictionText').textContent =
+                result.prediction === 1 ? '有疾病风险' : '无疾病风险';
+            document.getElementById('predictionText').className = `display-4 fw-bold ${
+                result.prediction === 1 ? 'text-danger' : 'text-success'
+            }`;
+
+            document.getElementById('recommendation').textContent =
+                result.interpretation.recommendation;
+
+            // 更新概率显示
+            document.getElementById('probabilityValue').textContent = `${probability.toFixed(1)}%`;
+            const probabilityFill = document.getElementById('probabilityFill');
+            probabilityFill.style.width = `${probability}%`;
+            probabilityFill.style.backgroundColor =
+                probability > 70 ? '#dc3545' :
+                probability > 30 ? '#ffc107' : '#28a745';
+
+            // 更新详细结果
+            document.getElementById('predictionBinary').textContent =
+                result.prediction === 1 ? '阳性 (1)' : '阴性 (0)';
+            document.getElementById('predictionBinary').className = `fw-bold ${
+                result.prediction === 1 ? 'text-danger' : 'text-success'
+            }`;
+            document.getElementById('predictionMeaning').textContent =
+                result.prediction === 1 ? '预测患有心血管疾病' : '预测无心血管疾病';
+
+            document.getElementById('riskCategory').textContent = result.risk_level;
+            document.getElementById('riskCategory').className = `fw-bold ${
+                result.risk_level === '高风险' ? 'text-danger' :
+                result.risk_level === '中风险' ? 'text-warning' : 'text-success'
+            }`;
+            document.getElementById('riskDescription').textContent =
+                `疾病概率: ${probability.toFixed(1)}%`;
+
+            // 更新计算特征
+            document.getElementById('calculatedAge').textContent =
+                `${result.input_features.age_years}岁`;
+            document.getElementById('calculatedBMI').textContent =
+                result.input_features.bmi.toFixed(1);
+            document.getElementById('calculatedGender').textContent =
+                result.input_features.gender_str;
+            document.getElementById('calculatedBMICategory').textContent =
+                result.input_features.bmi_category;
+
+            // 显示结果卡片
+            resultCard.style.display = 'block';
+        }
+
+        // 显示错误
+        function displayError(message) {
+            document.getElementById('errorMessage').textContent = message;
+            document.getElementById('errorAlert').style.display = 'block';
+            document.getElementById('initialPrompt').style.display = 'block';
+        }
+
+        // 页面加载时检查API状态
+        window.addEventListener('load', async () => {
+            try {
+                const response = await fetch('/health');
+                const health = await response.json();
+                if (!health.model_loaded) {
+                    showAlert('warning', '模型未加载，预测功能可能不可用。请确保已运行模型训练脚本。');
+                }
+            } catch (error) {
+                showAlert('warning', '无法连接到预测服务器。请确保Flask应用正在运行。');
+            }
+        });
+
+        // 输入验证
+        document.querySelectorAll('input[type="number"]').forEach(input => {
+            input.addEventListener('change', function() {
+                const value = parseFloat(this.value);
+                const min = parseFloat(this.min) || 0;
+
+                if (isNaN(value) || value < min) {
+                    this.classList.add('is-invalid');
+                } else {
+                    this.classList.remove('is-invalid');
+                }
+            });
+        });
+    </script>
+</body>
+</html>

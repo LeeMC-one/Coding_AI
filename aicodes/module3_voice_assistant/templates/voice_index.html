@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CardioAI - 心血管健康语音助手</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            min-height: 100vh;
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+        }
+        .card {
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            border: none;
+            overflow: hidden;
+        }
+        .card-header {
+            background: linear-gradient(90deg, #2c3e50, #4a6491);
+            color: white;
+            font-weight: 600;
+            padding: 1.5rem;
+            border-bottom: none;
+        }
+        .btn-primary {
+            background: linear-gradient(90deg, #3498db, #2980b9);
+            border: none;
+            padding: 12px 30px;
+            font-weight: 600;
+            border-radius: 50px;
+            transition: all 0.3s;
+        }
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(52, 152, 219, 0.4);
+        }
+        .btn-primary:disabled {
+            background: #95a5a6;
+            cursor: not-allowed;
+        }
+        .answer-box {
+            background-color: #f8f9fa;
+            border-left: 5px solid #3498db;
+            padding: 20px;
+            border-radius: 10px;
+            white-space: pre-wrap;
+            line-height: 1.6;
+        }
+        .audio-player {
+            background-color: #2c3e50;
+            border-radius: 10px;
+            padding: 15px;
+            margin-top: 20px;
+        }
+        .loading-spinner {
+            display: none;
+            text-align: center;
+            padding: 20px;
+        }
+        .pulse {
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0% { opacity: 0.6; }
+            50% { opacity: 1; }
+            100% { opacity: 0.6; }
+        }
+        .status-badge {
+            font-size: 0.85rem;
+            padding: 5px 10px;
+            border-radius: 20px;
+        }
+        .service-info {
+            background-color: #e8f4fc;
+            border-radius: 10px;
+            padding: 15px;
+            font-size: 0.9rem;
+        }
+        footer {
+            font-size: 0.85rem;
+            color: #7f8c8d;
+            margin-top: 30px;
+            padding-top: 20px;
+            border-top: 1px solid #eee;
+        }
+    </style>
+</head>
+<body>
+    <div class="container py-5">
+        <div class="row justify-content-center">
+            <div class="col-lg-8 col-xl-7">
+                <!-- 主卡片 -->
+                <div class="card mb-4">
+                    <div class="card-header text-center">
+                        <h3 class="mb-2"><i class="fas fa-heartbeat me-2"></i>CardioAI 心血管健康语音助手</h3>
+                        <p class="mb-0 opacity-75">专业心血管健康顾问，为您提供专业的健康建议和语音解答</p>
+                    </div>
+                    <div class="card-body p-4">
+                        <!-- 服务状态 -->
+                        <div class="service-info mb-4">
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <i class="fas fa-brain text-primary me-2"></i>
+                                    <span id="llm-status" class="badge bg-success status-badge">DeepSeek LLM: 检查中...</span>
+                                </div>
+                                <div class="col-md-6">
+                                    <i class="fas fa-volume-up text-primary me-2"></i>
+                                    <span id="tts-status" class="badge bg-success status-badge">CosyVoice TTS: 检查中...</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 输入区域 -->
+                        <div class="mb-4">
+                            <label for="questionInput" class="form-label fw-bold">
+                                <i class="fas fa-question-circle me-2"></i>请输入您的心血管健康问题
+                            </label>
+                            <textarea
+                                class="form-control"
+                                id="questionInput"
+                                rows="4"
+                                placeholder="例如：心血管疾病有哪些早期症状？如何预防高血压？饮食上需要注意什么？..."
+                                maxlength="1000"></textarea>
+                            <div class="form-text text-end">
+                                <span id="charCount">0</span>/1000 字符
+                            </div>
+                        </div>
+
+                        <!-- 操作按钮 -->
+                        <div class="d-grid gap-2 d-md-flex justify-content-md-end mb-4">
+                            <button class="btn btn-primary" id="askButton">
+                                <i class="fas fa-paper-plane me-2"></i>发送问题
+                            </button>
+                            <button class="btn btn-outline-secondary" id="clearButton">
+                                <i class="fas fa-eraser me-2"></i>清空
+                            </button>
+                        </div>
+
+                        <!-- 加载动画 -->
+                        <div class="loading-spinner" id="loadingSpinner">
+                            <div class="pulse">
+                                <i class="fas fa-spinner fa-spin fa-3x text-primary mb-3"></i>
+                                <p class="text-muted">AI 正在思考并生成语音回答，请稍候...</p>
+                            </div>
+                        </div>
+
+                        <!-- 回答区域 -->
+                        <div id="answerSection" style="display: none;">
+                            <h5 class="mb-3">
+                                <i class="fas fa-comment-medical text-primary me-2"></i>AI 回答
+                            </h5>
+                            <div class="answer-box mb-4">
+                                <div id="textAnswer"></div>
+                            </div>
+
+                            <!-- 音频播放器 -->
+                            <h5 class="mb-3">
+                                <i class="fas fa-volume-up text-primary me-2"></i>语音播放
+                            </h5>
+                            <div class="audio-player">
+                                <audio controls id="audioPlayer" class="w-100">
+                                    您的浏览器不支持 audio 元素。
+                                </audio>
+                                <div class="text-center mt-2">
+                                    <small class="text-light opacity-75">
+                                        <i class="fas fa-info-circle me-1"></i>语音由阿里云 CosyVoice 生成
+                                    </small>
+                                </div>
+                            </div>
+
+                            <!-- 回答信息 -->
+                            <div class="mt-3 text-muted small">
+                                <i class="fas fa-clock me-1"></i>
+                                <span id="answerTimestamp"></span>
+                                <span class="mx-2">|</span>
+                                <i class="fas fa-ruler me-1"></i>
+                                回答长度: <span id="answerLength">0</span> 字符
+                                <span class="mx-2">|</span>
+                                <i class="fas fa-music me-1"></i>
+                                语音状态: <span id="audioStatus">未生成</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 服务信息 -->
+                <div class="card">
+                    <div class="card-body">
+                        <h6 class="card-title">
+                            <i class="fas fa-info-circle me-2"></i>服务信息
+                        </h6>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <ul class="list-unstyled">
+                                    <li><i class="fas fa-check text-success me-2"></i>DeepSeek LLM 智能问答</li>
+                                    <li><i class="fas fa-check text-success me-2"></i>CosyVoice 高质量语音合成</li>
+                                </ul>
+                            </div>
+                            <div class="col-md-6">
+                                <ul class="list-unstyled">
+                                    <li><i class="fas fa-check text-success me-2"></i>实时语音播放</li>
+                                    <li><i class="fas fa-check text-success me-2"></i>专业心血管健康咨询</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 页脚 -->
+                <footer class="text-center">
+                    <p class="mb-1">
+                        CardioAI - 心血管疾病智能辅助系统 &copy; 2026
+                    </p>
+                    <p class="mb-0">
+                        模块3: 语音助手 | 基于 Flask + DeepSeek + 阿里云 CosyVoice
+                    </p>
+                </footer>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script>
+        // 页面加载时检查服务状态
+        document.addEventListener('DOMContentLoaded', function() {
+            checkServiceStatus();
+            updateCharCount();
+
+            // 绑定事件
+            document.getElementById('questionInput').addEventListener('input', updateCharCount);
+            document.getElementById('askButton').addEventListener('click', askQuestion);
+            document.getElementById('clearButton').addEventListener('click', clearInput);
+
+            // 回车键提交（Ctrl+Enter 或 Cmd+Enter）
+            document.getElementById('questionInput').addEventListener('keydown', function(e) {
+                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                    askQuestion();
+                }
+            });
+        });
+
+        // 更新字符计数
+        function updateCharCount() {
+            const textarea = document.getElementById('questionInput');
+            const charCount = document.getElementById('charCount');
+            charCount.textContent = textarea.value.length;
+
+            // 字符数警告
+            if (textarea.value.length > 800) {
+                charCount.className = 'text-warning';
+            } else if (textarea.value.length > 950) {
+                charCount.className = 'text-danger';
+            } else {
+                charCount.className = 'text-muted';
+            }
+        }
+
+        // 清空输入
+        function clearInput() {
+            document.getElementById('questionInput').value = '';
+            updateCharCount();
+            hideAnswerSection();
+        }
+
+        // 隐藏回答区域
+        function hideAnswerSection() {
+            document.getElementById('answerSection').style.display = 'none';
+        }
+
+        // 检查服务状态
+        async function checkServiceStatus() {
+            try {
+                const response = await fetch('/api/health');
+                const data = await response.json();
+
+                const llmStatus = document.getElementById('llm-status');
+                const ttsStatus = document.getElementById('tts-status');
+
+                if (data.llm_available) {
+                    llmStatus.className = 'badge bg-success status-badge';
+                    llmStatus.textContent = 'DeepSeek LLM: 可用';
+                } else {
+                    llmStatus.className = 'badge bg-danger status-badge';
+                    llmStatus.textContent = 'DeepSeek LLM: 不可用';
+                }
+
+                if (data.tts_available) {
+                    ttsStatus.className = 'badge bg-success status-badge';
+                    ttsStatus.textContent = 'CosyVoice TTS: 可用';
+                } else {
+                    ttsStatus.className = 'badge bg-warning status-badge';
+                    ttsStatus.textContent = 'CosyVoice TTS: 不可用';
+                }
+            } catch (error) {
+                console.error('检查服务状态失败:', error);
+                document.getElementById('llm-status').className = 'badge bg-danger status-badge';
+                document.getElementById('llm-status').textContent = 'DeepSeek LLM: 连接失败';
+                document.getElementById('tts-status').className = 'badge bg-danger status-badge';
+                document.getElementById('tts-status').textContent = 'CosyVoice TTS: 连接失败';
+            }
+        }
+
+        // 提交问题
+        async function askQuestion() {
+            const questionInput = document.getElementById('questionInput');
+            const question = questionInput.value.trim();
+
+            if (!question) {
+                alert('请输入问题！');
+                questionInput.focus();
+                return;
+            }
+
+            if (question.length > 1000) {
+                alert('问题长度不能超过1000字符！');
+                return;
+            }
+
+            // 禁用按钮，显示加载动画
+            const askButton = document.getElementById('askButton');
+            askButton.disabled = true;
+            askButton.innerHTML = '<i class="fas fa-spinner fa-spin me-2"></i>处理中...';
+
+            document.getElementById('loadingSpinner').style.display = 'block';
+            hideAnswerSection();
+
+            try {
+                const response = await fetch('/api/ask', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        question: question
+                    })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    // 显示回答
+                    displayAnswer(data);
+                } else {
+                    throw new Error(data.error || '未知错误');
+                }
+            } catch (error) {
+                console.error('请求失败:', error);
+                alert('请求失败: ' + error.message);
+            } finally {
+                // 恢复按钮状态
+                askButton.disabled = false;
+                askButton.innerHTML = '<i class="fas fa-paper-plane me-2"></i>发送问题';
+                document.getElementById('loadingSpinner').style.display = 'none';
+            }
+        }
+
+        // 显示回答
+        function displayAnswer(data) {
+            // 显示回答区域
+            const answerSection = document.getElementById('answerSection');
+            answerSection.style.display = 'block';
+
+            // 设置文本回答
+            const textAnswer = document.getElementById('textAnswer');
+            textAnswer.textContent = data.text_answer;
+
+            // 设置时间戳
+            const timestamp = document.getElementById('answerTimestamp');
+            if (data.timestamp) {
+                const date = new Date(data.timestamp);
+                timestamp.textContent = date.toLocaleString('zh-CN');
+            } else {
+                timestamp.textContent = '刚刚';
+            }
+
+            // 设置回答长度
+            const answerLength = document.getElementById('answerLength');
+            answerLength.textContent = data.answer_length || data.text_answer.length;
+
+            // 设置音频状态和播放器
+            const audioStatus = document.getElementById('audioStatus');
+            const audioPlayer = document.getElementById('audioPlayer');
+
+            if (data.audio_base64) {
+                audioStatus.textContent = '已生成';
+                audioStatus.className = 'text-success';
+
+                // 构造 data URL 并设置音频源
+                const audioSrc = `data:audio/mp3;base64,${data.audio_base64}`;
+                audioPlayer.src = audioSrc;
+
+                // 尝试自动播放
+                setTimeout(() => {
+                    audioPlayer.play().catch(e => {
+                        console.log('自动播放被阻止，用户需要手动点击播放:', e);
+                    });
+                }, 500);
+            } else {
+                audioStatus.textContent = '生成失败';
+                audioStatus.className = 'text-danger';
+                audioPlayer.src = '';
+            }
+
+            // 滚动到回答区域
+            answerSection.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+    </script>
+</body>
+</html>
